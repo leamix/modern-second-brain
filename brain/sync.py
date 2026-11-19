@@ -151,6 +151,9 @@ def sync(cfg: dict, conn: sqlite3.Connection, only: Optional[str] = None,
     if removed:
         log(f"удалено записей из исключённых проектов: {removed}")
     for connector in connectors.enabled(cfg, only):
+        if not only and connector.settings.get("manual_only"):
+            log(f"{connector.name}: только ручная синхронизация")
+            continue
         left = 0.0 if (only or rescan) else seconds_left(conn, connector, now)
         if left:
             log(f"{connector.name}: рано, следующий запуск через {int(left // 60) + 1} мин")
@@ -161,7 +164,14 @@ def sync(cfg: dict, conn: sqlite3.Connection, only: Optional[str] = None,
         if isinstance(connector, connectors.ApiConnector):
             counts, error = _sync_api(conn, connector, prefixes, rescan)
         else:
-            counts, error = _sync_files(conn, connector, prefixes, rescan, now)
+            try:
+                counts, error = _sync_files(conn, connector, prefixes, rescan, now)
+            except OSError as exc:
+                # A missing or macOS-protected root must not abort other sources
+                # or clear file state after only a partial scan.
+                conn.rollback()
+                counts, error = _counts(), f"{type(exc).__name__}: {exc}"
+                counts["errors"] = 1
         db.record_run(conn, connector.name, error, counts["new"], counts["changed"])
         conn.commit()
         totals[connector.name] = counts

@@ -71,6 +71,7 @@ DEFAULTS = {
             "idle_minutes": 30,
         },
         "chatgpt_export": {"enabled": True, "idle_minutes": 1},
+        "obsidian": {"enabled": False, "roots": [], "idle_minutes": 1},
         "github": {
             "enabled": True,
             "every_minutes": 60,

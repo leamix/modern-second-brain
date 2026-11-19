@@ -249,9 +249,9 @@ class RegistryTests(unittest.TestCase):
     def test_every_connector_is_described(self):
         reg = connectors.registry()
         self.assertEqual([r["source"] for r in reg],
-                         ["claude_code", "codex", "chatgpt", "github", "gmail", "yandex_mail", "kimi", "notion", "youtube", "telegram"])
+                         ["claude_code", "codex", "chatgpt", "github", "gmail", "yandex_mail", "kimi", "notion", "youtube", "telegram", "obsidian"])
         self.assertEqual([r["connector"] for r in reg],
-                         ["claude_code", "codex", "chatgpt_export", "github", "gmail", "yandex_mail", "kimi", "notion", "youtube", "telegram"])
+                         ["claude_code", "codex", "chatgpt_export", "github", "gmail", "yandex_mail", "kimi", "notion", "youtube", "telegram", "obsidian"])
         for r in reg:
             self.assertTrue(r["title"] and r["about"], r)
         types = {r["source"]: r["type"] for r in reg}
@@ -458,7 +458,7 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(data["state"], "none")
         self.assertFalse(data["records"][0]["card"])
         self.assertEqual([m["source"] for m in data["sources_meta"]], list(connectors.source_names()))
-        self.assertEqual(sorted(data["files_seen"]), ["claude_code", "codex", "kimi"])
+        self.assertEqual(sorted(data["files_seen"]), ["claude_code", "codex", "kimi", "obsidian"])
         self.assertEqual(data["records"][0]["pkey"], "p")
         self.assertEqual(data["projects"]["p"]["paths"], ["~/p"])
         self.assertIn("edges", data["graph"])
