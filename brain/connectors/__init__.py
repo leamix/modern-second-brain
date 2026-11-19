@@ -14,6 +14,7 @@ from .gmail import GmailConnector
 from .kimi import KimiConnector
 from .notion import NotionConnector
 from .obsidian import ObsidianConnector
+from .obsidian_api import ObsidianApiConnector
 from .telegram import TelegramConnector
 from .yandex_mail import YandexMailConnector
 from .youtube import YouTubeConnector
@@ -29,6 +30,9 @@ def enabled(cfg: dict, only: str = None) -> List[Connector]:
         if only and name != only:
             continue
         if cfg["sources"].get(name, {}).get("enabled"):
+            if name == "obsidian" and cfg["sources"][name].get("mode") == "local_api":
+                out.append(ObsidianApiConnector(cfg))
+                continue
             out.append(cls(cfg))
     return out
 
