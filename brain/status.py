@@ -75,7 +75,8 @@ class Reporter:
             pass  # значок — не повод ронять синхронизацию
 
     def progress(self, done: int, total: int, current: Optional[str]) -> None:
-        self.update(state="summarize", progress={"done": done, "total": total, "current": current})
+        self.update(state="summarize", pending=summarize.pending_count(self.conn),
+                    progress={"done": done, "total": total, "current": current})
 
     def finish(self, error: Optional[str] = None) -> None:
         self.data.update(snapshot(self.conn))

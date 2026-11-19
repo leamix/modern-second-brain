@@ -125,10 +125,11 @@ class MenubarTests(unittest.TestCase):
         self.assertIn("Синхронизация идёт… [недоступно]", menu)
 
     def test_progress_and_interrupted_process(self):
-        self.status.update(state="summarize", pid=os.getpid(), progress={"done": 3, "total": 10, "current": "Карточка"})
+        self.status.update(state="summarize", pid=os.getpid(), pending=5, progress={"done": 3, "total": 10, "current": "Карточка"})
         menu = self.dump()
         self.assertIn("Создаю карточки · 3 из 10", menu)
         self.assertIn("прогресс: 30%", menu)
+        self.assertIn("В очереди 5 карточек", menu)
         self.status["pid"] = 2147483647
         menu = self.dump()
         self.assertIn("Синхронизация прервалась", menu)

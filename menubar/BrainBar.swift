@@ -279,7 +279,8 @@ final class BrainBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if actionError != nil || state == "error" || state == "interrupted" {
             detail = "Попробуй синхронизировать ещё раз. Подробности — в журнале."
         } else if state == "summarize" {
-            detail = progress.current.isEmpty ? "Готовлю краткое содержание для поиска." : "«\(shorten(progress.current, 90))»"
+            detail = "В очереди \(pending) \(plural(pending, "карточка", "карточки", "карточек"))"
+            if !progress.current.isEmpty { detail += " · «\(shorten(progress.current, 50))»" }
         } else if !syncErrors.isEmpty {
             detail = syncErrors.map { sourceName($0["source"] as? String ?? "") }.joined(separator: ", ")
                 + ". Подробности — в журнале."

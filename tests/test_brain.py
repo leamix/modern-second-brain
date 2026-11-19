@@ -1027,14 +1027,18 @@ class SummarizeTests(unittest.TestCase):
             db.upsert(conn, Record("codex", "2", "второй", "текст", "2026-10-21T00:00:00Z"))
             rep = status.Reporter(cfg, conn)
             seen = []
+            pending_during_run = []
 
             def spy(done, total, current):
                 rep.progress(done, total, current)
-                seen.append(status.read(status.status_path(cfg))["progress"])
+                progress_status = status.read(status.status_path(cfg))
+                seen.append(progress_status["progress"])
+                pending_during_run.append(progress_status["pending"])
 
             summarize.summarize_pending(conn, cfg, log=lambda *_: None, on_progress=spy)
             rep.finish()
             self.assertEqual([(p["done"], p["total"], p["current"]) for p in seen], [(0, 2, "второй"), (1, 2, "первый")])
+            self.assertEqual(pending_during_run, [2, 1])
             final = status.read(status.status_path(cfg))
             self.assertEqual((final["state"], final["progress"], final["pending"], final["pid"]),
                              ("idle", None, 0, os.getpid()))
