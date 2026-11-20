@@ -8,6 +8,7 @@ __pycache__/
 menubar/build/
 .claude/worktrees/
 .DS_Store
+.idea
 node_modules/
 # Рабочие материалы других задач (скриншоты, настройки программ) — не часть проекта
 outputs/
