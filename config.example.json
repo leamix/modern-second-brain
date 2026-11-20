@@ -25,6 +25,7 @@
     "gmail": {"enabled": false, "address": "", "every_minutes": 15, "backfill_days": 730, "summarize": true},
     "yandex_mail": {"enabled": false, "address": "", "every_minutes": 15, "backfill_days": 730, "summarize": true},
     "notion": {"enabled": false, "every_minutes": 15, "summarize": true, "max_pages_per_run": 100},
+    "slack": {"enabled": false, "every_minutes": 15, "backfill_days": 730, "summarize": true, "max_threads_per_run": 5},
     "youtube": {"enabled": false, "channels": ["@твой-канал"], "every_minutes": 360, "comments_per_video": 30, "max_videos_per_run": 100},
     "telegram": {"enabled": false, "channels": ["имя_канала"], "every_minutes": 60}
   }

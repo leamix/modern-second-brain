@@ -113,6 +113,15 @@ DEFAULTS = {
             "keychain_account": "default",
             "max_pages_per_run": 100,
         },
+        "slack": {
+            "enabled": False,
+            "every_minutes": 15,
+            "backfill_days": 730,
+            "summarize": True,
+            "keychain_service": "brain-slack",
+            "keychain_account": "default",
+            "max_threads_per_run": 5,
+        },
         "youtube": {
             "enabled": False,
             # Свои каналы: "@handle", ссылка на канал или идентификатор UC…

@@ -15,13 +15,14 @@ from .kimi import KimiConnector
 from .notion import NotionConnector
 from .obsidian import ObsidianConnector
 from .obsidian_api import ObsidianApiConnector
+from .slack import SlackConnector
 from .telegram import TelegramConnector
 from .yandex_mail import YandexMailConnector
 from .youtube import YouTubeConnector
 
 ALL = {c.name: c for c in (ClaudeCodeConnector, CodexConnector, ChatGPTExportConnector, GitHubConnector,
                            GmailConnector, YandexMailConnector, KimiConnector, NotionConnector,
-                           YouTubeConnector, TelegramConnector, ObsidianConnector)}
+                           YouTubeConnector, TelegramConnector, ObsidianConnector, SlackConnector)}
 
 
 def enabled(cfg: dict, only: str = None) -> List[Connector]:
