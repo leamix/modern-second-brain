@@ -50,6 +50,7 @@ def make_cfg(tmp: Path) -> dict:
     cfg["inbox"] = str(tmp / "inbox")
     cfg["sources"]["claude_code"]["roots"] = [str(tmp / "claude")]
     cfg["sources"]["codex"]["roots"] = [str(tmp / "codex")]
+    cfg["sources"]["cursor"].update(user_dir=str(tmp / "cursor"), transcript_roots=[])
     cfg["sources"]["kimi"]["roots"] = [str(tmp / "kimi" / "sessions")]
     cfg["llm"]["min_chars"] = 0  # старые тесты пересказа — на коротких текстах
     cfg["sources"]["github"]["enabled"] = False  # в настоящий GitHub тесты не ходят
@@ -249,9 +250,9 @@ class RegistryTests(unittest.TestCase):
     def test_every_connector_is_described(self):
         reg = connectors.registry()
         self.assertEqual([r["source"] for r in reg],
-                         ["claude_code", "codex", "chatgpt", "github", "gmail", "yandex_mail", "kimi", "notion", "youtube", "telegram", "obsidian", "slack"])
+                         ["claude_code", "codex", "cursor", "chatgpt", "github", "gmail", "yandex_mail", "kimi", "notion", "youtube", "telegram", "obsidian", "slack"])
         self.assertEqual([r["connector"] for r in reg],
-                         ["claude_code", "codex", "chatgpt_export", "github", "gmail", "yandex_mail", "kimi", "notion", "youtube", "telegram", "obsidian", "slack"])
+                         ["claude_code", "codex", "cursor", "chatgpt_export", "github", "gmail", "yandex_mail", "kimi", "notion", "youtube", "telegram", "obsidian", "slack"])
         for r in reg:
             self.assertTrue(r["title"] and r["about"], r)
         types = {r["source"]: r["type"] for r in reg}

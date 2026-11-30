@@ -5,10 +5,11 @@ from __future__ import annotations
 
 from typing import Dict, List, Set
 
-from .base import ApiConnector, Batch, Connector, FileConnector
+from .base import ApiConnector, Batch, BatchConnector, Connector, FileConnector
 from .chatgpt_export import ChatGPTExportConnector
 from .claude_code import ClaudeCodeConnector
 from .codex import CodexConnector
+from .cursor import CursorConnector
 from .github import GitHubConnector
 from .gmail import GmailConnector
 from .kimi import KimiConnector
@@ -20,7 +21,7 @@ from .telegram import TelegramConnector
 from .yandex_mail import YandexMailConnector
 from .youtube import YouTubeConnector
 
-ALL = {c.name: c for c in (ClaudeCodeConnector, CodexConnector, ChatGPTExportConnector, GitHubConnector,
+ALL = {c.name: c for c in (ClaudeCodeConnector, CodexConnector, CursorConnector, ChatGPTExportConnector, GitHubConnector,
                            GmailConnector, YandexMailConnector, KimiConnector, NotionConnector,
                            YouTubeConnector, TelegramConnector, ObsidianConnector, SlackConnector)}
 
@@ -41,7 +42,7 @@ def enabled(cfg: dict, only: str = None) -> List[Connector]:
 def registry() -> List[dict]:
     """Источники в порядке показа. source — ключ записей, connector — ключ настроек и sync_state."""
     return [{"source": c.source, "connector": c.name, "title": c.title, "about": c.about,
-             "type": "file" if issubclass(c, FileConnector) else "api", "hint": c.empty_hint}
+             "type": "api" if issubclass(c, ApiConnector) else "file", "hint": c.empty_hint}
             for c in ALL.values()]
 
 

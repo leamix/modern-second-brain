@@ -61,6 +61,12 @@ DEFAULTS = {
     "sources": {
         "claude_code": {"enabled": True, "roots": ["~/.claude/projects"], "idle_minutes": 30},
         "codex": {"enabled": True, "roots": ["~/.codex/sessions", "~/.codex/archived_sessions"], "idle_minutes": 30},
+        "cursor": {
+            "enabled": True,
+            "user_dir": "~/Library/Application Support/Cursor/User",
+            "transcript_roots": ["~/.cursor/projects"],
+            "idle_minutes": 30,
+        },
         "kimi": {
             "enabled": True,
             "roots": [

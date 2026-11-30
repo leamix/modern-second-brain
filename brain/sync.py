@@ -1,6 +1,6 @@
 """Синхронизация: прогоняет коннекторы и складывает новое в базу.
 
-Файловые источники перечитываются по mtime и размеру файла, API-источники — с сохранённого курсора.
+Файловые источники перечитываются по mtime и размеру файла, остальные — с сохранённого курсора.
 У каждого источника своё расписание (every_minutes), а launchd запускает sync раз в 15 минут.
 Источник, чей прошлый прогон упал, запускается в следующем sync, не дожидаясь расписания.
 """
@@ -111,8 +111,8 @@ def _sync_files(conn: sqlite3.Connection, connector, prefixes: List[str], rescan
     return counts, error
 
 
-def _sync_api(conn: sqlite3.Connection, connector, prefixes: List[str],
-              rescan: bool) -> Tuple[dict, Optional[str]]:
+def _sync_batches(conn: sqlite3.Connection, connector, prefixes: List[str],
+                  rescan: bool) -> Tuple[dict, Optional[str]]:
     counts = _counts()
     if rescan:
         db.reset_cursor(conn, connector.name)
@@ -132,6 +132,7 @@ def _sync_api(conn: sqlite3.Connection, connector, prefixes: List[str],
             counts["new"] += new
             counts["changed"] += changed
             counts["excluded"] += excluded
+            counts["waiting"] += batch.waiting
     except Exception as exc:  # курсор остаётся на последней записанной пачке
         conn.rollback()
         counts["errors"] += 1
@@ -142,7 +143,7 @@ def _sync_api(conn: sqlite3.Connection, connector, prefixes: List[str],
 def sync(cfg: dict, conn: sqlite3.Connection, only: Optional[str] = None,
          log: Callable[[str], None] = print, rescan: bool = False) -> Dict[str, dict]:
     """only — один источник, без оглядки на расписание. rescan=True забирает всё заново
-    (файлы — целиком, API — с начала, сбросив курсор) и тоже не ждёт расписания;
+    со сбросом курсора и тоже не ждёт расписания;
     неизменившиеся записи всё равно отсекаются по хешу."""
     now = time.time()
     totals = {}
@@ -161,8 +162,8 @@ def sync(cfg: dict, conn: sqlite3.Connection, only: Optional[str] = None,
         removed = purge_connector(conn, connector)
         if removed:
             log(f"{connector.name}: удалено исключённых записей: {removed}")
-        if isinstance(connector, connectors.ApiConnector):
-            counts, error = _sync_api(conn, connector, prefixes, rescan)
+        if isinstance(connector, connectors.BatchConnector):
+            counts, error = _sync_batches(conn, connector, prefixes, rescan)
         else:
             try:
                 counts, error = _sync_files(conn, connector, prefixes, rescan, now)

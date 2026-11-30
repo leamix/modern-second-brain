@@ -1630,7 +1630,7 @@ function drawFeed() {
 let lastFocus = null, navList = [];
 const ATOM_ORDER = ["decision", "todo", "fix", "command", "error", "fact"];
 const ATOM_TITLE = { decision: "Решения", todo: "Задачи", fix: "Исправления", command: "Команды", error: "Ошибки", fact: "Факты" };
-const SPEAKERS = "Пользователь|Claude Code|Claude|Codex|Kimi Code|Kimi|ChatGPT";
+const SPEAKERS = "Пользователь|Claude Code|Claude|Codex|Cursor|Kimi Code|Kimi|ChatGPT";
 const FILE_EXT = "py|js|mjs|cjs|ts|tsx|jsx|md|mdx|json|jsonl|html|css|scss|sh|yml|yaml|toml|swift|sql|txt|csv|pdf|png|jpe?g|webp|svg|mp4|mov|m4a|mp3|docx?|xlsx?|pptx?|zip|env|lock|plist|ipynb";
 const NOT_FILES = /^(next|node|three|vue|react|d3|anime|express|nuxt|nest|chart|alpine|socket|p5)\.js$/i;
 const CMD_START = /^(\$ )?(git|npm|npx|pnpm|yarn|bun|node|python3?|pip3?|uv|brain|bin\/brain|curl|gh|docker|brew|make|ffmpeg|claude|codex|vercel|ssh|cd|ls|cat|rm|mkdir|open|launchctl|sqlite3|psql|cargo|go|swift|xcodebuild)\b/;

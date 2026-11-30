@@ -35,9 +35,10 @@ class Record:
 
 @dataclass
 class Batch:
-    """Пачка записей API-коннектора и позиция, до которой всё в ней уже отдано."""
+    """Пачка записей и состояние источника после её обработки."""
     records: List[Record]
     cursor: str
+    waiting: int = 0
 
 
 @dataclass(frozen=True)
@@ -133,23 +134,25 @@ class FileConnector(Connector):
         raise NotImplementedError
 
 
-class ApiConnector(Connector):
-    """Коннектор к источнику за API: отвечает «что нового после курсора» пачками.
+class BatchConnector(Connector):
+    """Коннектор, который отдаёт изменения пачками и сам ведёт курсор.
 
     Формат курсора знает только сам коннектор. sync хранит его в базе и сдвигает
     в одном коммите с записями пачки: упали посреди — записанное остаётся,
     следующий прогон продолжит с последней записанной пачки.
     """
 
+    def fetch(self, cursor: Optional[str]) -> Iterator[Batch]:
+        raise NotImplementedError
+
+
+class ApiConnector(BatchConnector):
     default_every_minutes = 60
 
     @property
     def backfill_days(self) -> int:
         """На сколько дней назад забирать при первом запуске."""
         return int(self.settings.get("backfill_days", 730))
-
-    def fetch(self, cursor: Optional[str]) -> Iterator[Batch]:
-        raise NotImplementedError
 
 
 def zstd_path() -> str:
