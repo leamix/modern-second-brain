@@ -244,5 +244,18 @@ class SetupViewsTests(unittest.TestCase):
         self.assertTrue(self.stored()["setup"]["done"])
 
 
+
+class CliModelSetupTests(unittest.TestCase):
+    def test_setup_shows_and_preserves_cli_provider(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "config.json"
+            path.write_text(json.dumps({"llm": {"provider": "codex_cli", "model": "gpt-test"}}))
+            with mock.patch.dict(os.environ, {"BRAIN_CONFIG": str(path)}):
+                state = setup_views.model_state()
+                self.assertEqual((state["base_url"], state["model"]), ("cli:codex_cli", "gpt-test"))
+                result = setup_views.save_model({"base_url": "cli:claude_cli", "model": "sonnet"})
+                self.assertEqual(result["model"]["base_url"], "cli:claude_cli")
+                self.assertEqual(json.loads(path.read_text())["llm"]["provider"], "claude_cli")
+
 if __name__ == "__main__":
     unittest.main()

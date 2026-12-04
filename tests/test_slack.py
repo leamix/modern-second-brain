@@ -75,7 +75,7 @@ class SlackTest(unittest.TestCase):
 
     def test_sync_indexes_and_updates_existing_thread(self):
         conn = db.connect(':memory:')
-        with patch('brain.connectors.slack.keychain.password', return_value='xoxp-test'), \
+        with patch('brain.connectors.slack.secret_store.get', return_value='xoxp-test'), \
              patch('brain.connectors.slack.SlackAPI', return_value=self.api):
             result = sync.sync(self.cfg, conn, only='slack', log=lambda _: None)
             self.assertEqual(result['slack']['new'], 1)

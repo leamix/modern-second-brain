@@ -222,6 +222,16 @@ try {
   assert.equal(await sp.locator('[data-src="telegram"] [role=switch]').getAttribute("aria-checked"), "true");
   assert.equal(await sp.locator(".su-finish").count(), 0, "в «Настройках» плашки «Готово» нет");
 
+  // Наша установка может использовать авторизацию Codex CLI вместо API-ключа.
+  await sp.locator("#s-model .su-more summary").click();
+  await sp.locator("#s-model button", { hasText: "Codex CLI" }).click();
+  await sp.locator("#mname").fill("test-cli-model");
+  await sp.locator("#s-model button", { hasText: "Сохранить" }).click();
+  await sp.locator("#s-model .su-res.ok", { hasText: "Настройки сохранены" }).waitFor();
+  await sp.reload();
+  await sp.locator("#s-model button[aria-pressed=true]", { hasText: "Codex CLI" }).waitFor();
+  assert.equal(await sp.locator("#mname").inputValue(), "test-cli-model");
+
   assert.deepEqual(failures, []);
   console.log("ok");
 } finally {

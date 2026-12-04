@@ -195,10 +195,10 @@ def start_sync(cfg: dict, run: Callable = subprocess.run) -> str:
     if sync_running(cfg):
         raise SyncError("Синхронизация уже идёт")
     try:
-        done = run(["/bin/launchctl", "kickstart", f"gui/{os.getuid()}/{autostart.LABEL}"],
+        done = run(["/bin/launchctl", "kickstart", f"gui/{os.getuid()}/{autostart.label_for_root()}"],
                    capture_output=True, text=True, timeout=10)
-    except (OSError, subprocess.TimeoutExpired):
-        done = None
+    except (OSError, subprocess.TimeoutExpired, RuntimeError) as exc:
+        raise SyncError(str(exc)) from None
     if done is None or done.returncode != 0:
         raise SyncError("Фоновая синхронизация выключена. Включи её в Настройках или запусти в терминале: brain sync")
     return "Синхронизация запущена"

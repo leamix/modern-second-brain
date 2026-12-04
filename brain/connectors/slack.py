@@ -9,7 +9,7 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 from typing import Iterator, Optional
 
-from .. import keychain
+from .. import secret_store
 from ..timeutil import to_iso
 from .base import ApiConnector, Batch, Record, first_line
 
@@ -102,7 +102,7 @@ class SlackConnector(ApiConnector):
 
     def fetch(self, cursor: Optional[str]) -> Iterator[Batch]:
         try:
-            token = keychain.password(self.settings.get('keychain_service') or 'brain-slack',
+            token = secret_store.get(self.settings.get('keychain_service') or 'brain-slack',
                                       self.settings.get('keychain_account') or 'default')
         except RuntimeError:
             raise RuntimeError('Slack: нет токена в связке ключей (README, раздел «Slack»)') from None

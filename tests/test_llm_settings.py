@@ -225,13 +225,13 @@ class KeychainKeyTests(unittest.TestCase):
         result = llm_settings.save({"base_url": self.URL, "model": "gpt-6-luna", "api_key": "sk-new"})
         self.assertEqual(self.keychain, {("brain-llm", self.URL): "sk-new"})
         self.assertNotIn("sk-new", self.path.read_text())
-        self.assertTrue(result["providers"][0]["has_api_key"])
+        self.assertTrue(next(p for p in result["providers"] if p.get("base_url") == self.URL)["has_api_key"])
         self.assertEqual(llm_settings.api_key(config.load()["llm"]), "sk-new")
 
     def test_old_key_in_config_still_works(self):
         self.write({"base_url": self.URL, "model": "m", "api_key": "sk-old"})
         self.assertEqual(llm_settings.api_key(config.load()["llm"]), "sk-old")
-        self.assertTrue(llm_settings.describe()["providers"][0]["has_api_key"])
+        self.assertTrue(next(p for p in llm_settings.describe()["providers"] if p.get("base_url") == self.URL)["has_api_key"])
 
     def test_new_key_replaces_old_one_from_config(self):
         self.write({"base_url": self.URL, "model": "m", "api_key": "sk-old"})

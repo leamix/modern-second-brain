@@ -33,6 +33,7 @@ export function ModelStep({ model, mark, onSaved }: {
   const hasKey = provider?.has_key ?? false;
   const showInput = !hasKey || replace;
   const simple = url === SIMPLECLAW;
+  const cli = url.startsWith("cli:");
 
   const pick = (value: string) => {
     setChoice(value);
@@ -68,7 +69,7 @@ export function ModelStep({ model, mark, onSaved }: {
           <b>SimpleClaw</b><span>доступ к моделям за рубли и без VPN</span><span className="hint">модель {name || "—"}</span>
         </div>
       )}
-      <div className="su-field">
+      {!cli && <div className="su-field">
         <label htmlFor="mkey">Ключ API {provider?.name ?? "провайдера"}{requiresKey ? "" : " · необязательно"}</label>
         <div className="su-row">
           {showInput ? (
@@ -85,10 +86,12 @@ export function ModelStep({ model, mark, onSaved }: {
           <small><a className="su-link" href="https://simple-claw.ru" target="_blank" rel="noreferrer">Где взять ключ</a></small>
         )}
       </div>
+      }
+      {cli && <button className="btn" type="button" disabled={!canSave} onClick={save}>{busy ? "Сохраняю…" : "Сохранить"}</button>}
       <CheckResult check={check} />
       <div className="su-privacy">
         <span aria-hidden="true">ⓘ</span>
-        {simple ? (
+        {cli ? (<div>Для пересказа используется авторизация выбранного CLI.</div>) : simple ? (
           <div>
             Текст записей — твоя переписка, письма, разговоры с ИИ — уходит на пересказ в SimpleClaw, а оттуда внешним
             поставщикам моделей.

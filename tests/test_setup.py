@@ -183,22 +183,49 @@ class AutostartTests(unittest.TestCase):
         uid = os.getuid()
         self.assertIn(f"bootstrap gui/{uid} {self.tmp}/agents/local.brain.sync.plist", self.log())
 
-    def test_enable_removes_legacy_agent(self):
-        legacy = self.tmp / "agents" / "com.vladilen.brain-sync.plist"
-        legacy.parent.mkdir(parents=True)
-        legacy.write_text("старый")
+    def test_existing_agent_is_reused_and_other_installation_is_preserved(self):
+        agents = self.tmp / "agents"
+        agents.mkdir(parents=True)
+        own = agents / "example.brain-sync.plist"
+        other = agents / "other.brain-sync.plist"
+        own.write_bytes(plistlib.dumps({"Label": own.stem, "ProgramArguments": ["/opt/brain/bin/brain", "sync"]}))
+        other.write_bytes(plistlib.dumps({"Label": other.stem, "ProgramArguments": ["/other/bin/brain", "sync"]}))
         autostart.enable(Path("/opt/brain"))
-        self.assertFalse(legacy.exists())
-        self.assertIn(f"bootout gui/{os.getuid()}/com.vladilen.brain-sync", self.log())
+        self.assertTrue(other.exists())
+        self.assertFalse((agents / "local.brain.sync.plist").exists())
+        self.assertIn(f"bootstrap gui/{os.getuid()} {own}", self.log())
+
+    def test_default_label_belonging_to_other_checkout_is_not_replaced(self):
+        agents = self.tmp / "agents"
+        agents.mkdir(parents=True)
+        existing = agents / "local.brain.sync.plist"
+        content = plistlib.dumps({"Label": existing.stem, "ProgramArguments": ["/other/bin/brain", "sync"]})
+        existing.write_bytes(content)
+        with self.assertRaises(RuntimeError):
+            autostart.enable(Path("/opt/brain"))
+        self.assertEqual(existing.read_bytes(), content)
+        self.assertEqual(self.log(), [])
 
     def test_disable_and_status(self):
-        autostart.enable(Path("/opt/brain"))
+        autostart.enable(config.ROOT)
         autostart.disable()
         self.assertFalse((self.tmp / "agents" / "local.brain.sync.plist").exists())
         self.assertEqual(autostart.status(), "автозапуск выключен")
         with mock.patch.dict(os.environ, {"FAKE_PRINT_RC": "0"}):
             self.assertTrue(autostart.enabled())
             self.assertIn("каждые 15 минут", autostart.status())
+
+    def test_failed_restart_restores_existing_agent_file(self):
+        agents = self.tmp / "agents"
+        agents.mkdir(parents=True)
+        path = agents / "example.brain-sync.plist"
+        previous = plistlib.dumps({"Label": path.stem, "ProgramArguments": ["/opt/brain/bin/brain", "sync"]})
+        path.write_bytes(previous)
+        refuse = fake_command(self.tmp, '[ "$1" = bootstrap ] && exit 5\nexit 0\n')
+        with mock.patch.object(autostart, "LAUNCHCTL", str(refuse)):
+            with self.assertRaises(RuntimeError):
+                autostart.enable(Path("/opt/brain"))
+        self.assertEqual(path.read_bytes(), previous)
 
     def test_enable_reports_launchd_refusal(self):
         refuse = fake_command(self.tmp, '[ "$1" = bootstrap ] && { echo "Bootstrap failed: 5" >&2; exit 5; }\nexit 0\n')

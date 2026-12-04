@@ -119,15 +119,21 @@ def source_state(name: str, cfg: dict, raw: dict, detect: Optional[str], first_r
 
 def model_state() -> dict:
     info = llm_settings.describe()
-    url = info["current"]["base_url"] or SIMPLECLAW
-    entry = next(p for p in info["providers"] if p["base_url"] == url)
-    return {
-        "provider": entry["name"], "base_url": url,
-        "model": entry["model"] or (DEFAULT_MODEL if url == SIMPLECLAW else ""),
-        "has_key": entry["has_api_key"], "configured": bool(info["current"]["model"]),
-        "providers": [{"name": p["name"], "base_url": p["base_url"], "model": p["model"], "custom": p["custom"],
-                       "requires_key": p["requires_key"], "has_key": p["has_api_key"]} for p in info["providers"]],
-    }
+    providers = []
+    for p in info["providers"]:
+        if p.get("provider") in llm_settings.CLI_PROVIDERS:
+            providers.append({"name": p["name"], "base_url": "cli:" + p["provider"], "model": p["model"],
+                              "custom": False, "requires_key": False, "has_key": False})
+        else:
+            providers.append({"name": p["name"], "base_url": p["base_url"], "model": p["model"],
+                              "custom": p["custom"], "requires_key": p["requires_key"], "has_key": p["has_api_key"]})
+    provider_id = info["current"].get("provider_id")
+    url = "cli:" + provider_id if provider_id in llm_settings.CLI_PROVIDERS else info["current"]["base_url"] or SIMPLECLAW
+    entry = next(p for p in providers if p["base_url"] == url)
+    return {"provider": entry["name"], "base_url": url,
+            "model": entry["model"] or (DEFAULT_MODEL if url == SIMPLECLAW else ""),
+            "has_key": entry["has_key"], "configured": bool(info["current"]["model"]), "providers": providers}
+
 
 
 def mcp_state() -> dict:
@@ -167,8 +173,13 @@ def state() -> dict:
 def save_model(payload: dict) -> dict:
     """{base_url, model, api_key?}: сохранить (ключ — в связку ключей), затем проверить списком моделей."""
     _begin()
+    selected = payload.get("base_url", "")
+    if selected.startswith("cli:") and selected[4:] in llm_settings.CLI_PROVIDERS:
+        provider = selected[4:]
+        llm_settings.save({"provider": provider, "model": payload.get("model", "")})
+        return {"model": model_state(), "check": {"ok": True, "text": "Настройки сохранены. Для работы нужна авторизация CLI."}}
     saved = llm_settings.save(payload)
-    url = llm_settings.endpoint(payload.get("base_url", ""))
+    url = llm_settings.endpoint(selected)
     model = str(payload.get("model") or "").strip()
     try:
         found = llm_settings.models({"base_url": url})["models"]

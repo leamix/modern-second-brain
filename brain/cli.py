@@ -6,7 +6,7 @@ import json
 import sys
 from typing import List, Optional
 
-from . import config, connectors, consolidate, context, db, facts, health, pages, projects, render, status, summarize
+from . import config, connectors, consolidate, context, db, facts, health, llm_settings, pages, projects, render, status, summarize
 from . import search as search_mod
 from . import sync as sync_mod
 from .timeutil import age_days, now_iso
@@ -187,7 +187,8 @@ def cmd_status(args, cfg) -> int:
         print(f"  ВНИМАНИЕ: {render.source_name(q['source'])}: новых записей нет {q['silent_days']} дн., "
               f"обычная пауза до {q['usual_days']} дн. — проверь источник")
     llm = cfg["llm"]
-    state = f"{llm['model']} через {llm['base_url']}" if summarize.configured(llm) else "модель не настроена"
+    processor = llm_settings.processor(llm)
+    state = f"{processor['model']} через {processor['provider']}" if summarize.configured(llm) else "модель не настроена"
     print(f"пересказ: {state}; в очереди {summarize.pending_count(conn)}")
     return 0
 

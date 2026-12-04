@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 import unittest
+from unittest import mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -135,7 +136,8 @@ class SourcesTests(BaseCase):
 
 
 class StartSyncTests(BaseCase):
-    def test_kickstart_and_its_errors(self):
+    @mock.patch("brain.autostart.label_for_root", return_value="example.brain-sync")
+    def test_kickstart_and_its_errors(self, label):
         calls = []
 
         def ok(cmd, **kw):
@@ -144,7 +146,7 @@ class StartSyncTests(BaseCase):
 
         self.assertEqual(base_views.start_sync(self.cfg, run=ok), "Синхронизация запущена")
         self.assertEqual(calls[0][:2], ["/bin/launchctl", "kickstart"])
-        self.assertTrue(calls[0][2].endswith("/local.brain.sync"))  # та же задача, что включает autostart
+        self.assertTrue(calls[0][2].endswith("/example.brain-sync"))  # та же задача, что включает autostart
         with self.assertRaisesRegex(base_views.SyncError, "Фоновая синхронизация выключена"):
             base_views.start_sync(self.cfg, run=lambda cmd, **kw: subprocess.CompletedProcess(cmd, 113, "", "нет"))
         status_mod.status_path(self.cfg).write_text(json.dumps({"state": "sync", "pid": os.getpid()}))
