@@ -11,6 +11,9 @@ import threading
 import unittest
 from unittest.mock import patch
 
+import pathlib as _pathlib, sys as _sys  # noqa: E401
+_sys.path.insert(0, str(_pathlib.Path(__file__).resolve().parent))  # и для `-m unittest tests.test_X`
+import _pin_security  # noqa: F401,E402 — BRAIN_SECURITY не указывает на настоящую связку ключей
 from brain import config, db, llm_settings, status
 
 
@@ -19,7 +22,9 @@ class ModelSettingsTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.path = Path(temp.name) / "config.json"
-        env = patch.dict(os.environ, {"BRAIN_CONFIG": str(self.path), "BRAIN_LLM_API_KEY": ""})
+        # Связка ключей «недоступна»: ключи остаются в config.json, как у установок до связки ключей.
+        env = patch.dict(os.environ, {"BRAIN_CONFIG": str(self.path), "BRAIN_LLM_API_KEY": "",
+                                      "BRAIN_SECURITY": "/usr/bin/false"})
         env.start(); self.addCleanup(env.stop)
         self.raw = {"search": {"recency_weight": 0.7}, "llm": {
             "base_url": "https://simple-claw.ru/v1", "model": "old-model", "api_key": "first-secret",
@@ -195,6 +200,84 @@ class ModelSettingsTests(unittest.TestCase):
                 llm_settings.models({"base_url": base + "/" + suffix, "api_key": "first-secret"})
             self.assertNotIn("first-secret", str(raised.exception))
         self.assertEqual(len(requests), 2)  # redirect не последовал в /v1/models
+
+
+class KeychainKeyTests(unittest.TestCase):
+    """Ключ модели в связке ключей (brain-llm, аккаунт — адрес провайдера); старый ключ в config.json читается."""
+    URL = "https://simple-claw.ru/v1"
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.path = Path(temp.name) / "config.json"
+        env = patch.dict(os.environ, {"BRAIN_CONFIG": str(self.path), "BRAIN_LLM_API_KEY": ""})
+        env.start(); self.addCleanup(env.stop)
+        self.keychain = {}
+
+        def put(service, account, secret, command=None):
+            self.keychain[(service, account)] = secret
+
+        def get(service, account, command=None):
+            if (service, account) not in self.keychain:
+                raise RuntimeError("нет пароля в связке ключей")
+            return self.keychain[(service, account)]
+
+        for name, fake in (("put", put), ("get", get), ("exists", lambda s, a, command=None: (s, a) in self.keychain)):
+            patcher = patch.object(llm_settings.secret_store, name, fake)
+            patcher.start(); self.addCleanup(patcher.stop)
+
+    def write(self, llm):
+        self.path.write_text(json.dumps({"llm": llm}))
+
+    def test_typed_key_goes_to_keychain_not_config(self):
+        self.write({})
+        result = llm_settings.save({"base_url": self.URL, "model": "gpt-6-luna", "api_key": "sk-new"})
+        self.assertEqual(self.keychain, {("brain-llm", self.URL): "sk-new"})
+        self.assertNotIn("sk-new", self.path.read_text())
+        self.assertTrue(next(p for p in result["providers"] if p.get("base_url") == self.URL)["has_api_key"])
+        self.assertEqual(llm_settings.api_key(config.load()["llm"]), "sk-new")
+
+    def test_old_key_in_config_still_works(self):
+        self.write({"base_url": self.URL, "model": "m", "api_key": "sk-old"})
+        self.assertEqual(llm_settings.api_key(config.load()["llm"]), "sk-old")
+        self.assertTrue(next(p for p in llm_settings.describe()["providers"] if p.get("base_url") == self.URL)["has_api_key"])
+
+    def test_new_key_replaces_old_one_from_config(self):
+        self.write({"base_url": self.URL, "model": "m", "api_key": "sk-old"})
+        llm_settings.save({"base_url": self.URL, "model": "m", "api_key": "sk-new"})
+        self.assertNotIn("sk-old", self.path.read_text())
+        self.assertEqual(llm_settings.api_key(config.load()["llm"]), "sk-new")
+
+    def test_keychain_refusal_keeps_key_in_config(self):
+        self.write({})
+        with patch.object(llm_settings.secret_store, "put", side_effect=RuntimeError("отказ")):
+            llm_settings.save({"base_url": self.URL, "model": "m", "api_key": "sk-new"})
+        self.assertEqual(json.loads(self.path.read_text())["llm"]["api_key"], "sk-new")
+        self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
+
+    def test_summarize_sends_keychain_key(self):
+        self.write({})
+        llm_settings.save({"base_url": self.URL, "model": "m", "api_key": "sk-new"})
+        seen = {}
+
+        class Response:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self):
+                return json.dumps({"choices": [{"message": {"content": "ok"}}]}).encode()
+
+        def urlopen(request, timeout=None):
+            seen["auth"] = request.get_header("Authorization")
+            return Response()
+
+        from brain import summarize
+        with patch.object(summarize.urllib.request, "urlopen", urlopen):
+            self.assertEqual(summarize.chat(config.load()["llm"], "s", "u"), "ok")
+        self.assertEqual(seen["auth"], "Bearer sk-new")
 
 
 if __name__ == "__main__":

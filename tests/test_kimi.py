@@ -9,6 +9,9 @@ import time
 import unittest
 from pathlib import Path
 
+import pathlib as _pathlib, sys as _sys  # noqa: E401
+_sys.path.insert(0, str(_pathlib.Path(__file__).resolve().parent))  # и для `-m unittest tests.test_X`
+import _pin_security  # noqa: F401,E402 — BRAIN_SECURITY не указывает на настоящую связку ключей
 from test_brain import make_cfg, write_jsonl
 from brain import db, search, sync
 from brain.connectors.kimi import KimiConnector

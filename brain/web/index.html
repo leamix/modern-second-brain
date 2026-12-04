@@ -23,6 +23,7 @@
     <a class="brand" href="#overview">Второй мозг</a>
     <button class="side-search" type="button" id="q-open"><span>Поиск</span><kbd>/</kbd></button>
     <ul class="nav">
+      <li><a href="#now" data-tab="now">Сейчас</a></li>
       <li><a href="#overview" data-tab="overview">Обзор</a></li>
       <li><a href="#graph" data-tab="graph">Граф</a></li>
       <li><a href="#projects" data-tab="projects">Проекты</a></li>
@@ -35,6 +36,26 @@
   <div class="side-scrim" id="side-scrim" hidden></div>
 
   <main id="main" tabindex="-1">
+    <section class="tab" data-tab="now" aria-labelledby="now-title" hidden>
+      <header class="tab-head">
+        <p class="label">Что верно сейчас · из фактов</p>
+        <h1 class="headline" id="now-title" tabindex="-1">Сейчас</h1>
+        <p class="lede" id="now-sub"></p>
+        <div class="now-meta" id="now-meta"></div>
+      </header>
+      <div class="filters">
+        <div class="seg" id="now-views" role="group" aria-label="Раздел"></div>
+        <button class="btn sm" type="button" id="now-copy">Скопировать как Markdown</button>
+      </div>
+      <div class="now-layout">
+        <nav class="card now-nav" aria-label="Темы">
+          <input type="search" id="q-now" placeholder="Тема или синоним" aria-label="Фильтр тем">
+          <ul class="now-tree" id="now-tree"></ul>
+        </nav>
+        <div class="now-body" id="now-body"></div>
+      </div>
+    </section>
+
     <section class="tab" data-tab="overview" aria-labelledby="h-overview" hidden>
       <h1 class="sr-only" id="h-overview" tabindex="-1">Обзор</h1>
       <div class="hero">

@@ -17,8 +17,8 @@ import urllib.error
 import urllib.request
 from typing import Callable, Optional, Tuple
 
-from . import connectors, db
-from .timeutil import now_iso
+from . import connectors, db, facts, llm_settings, projects
+from .timeutil import age_days, now_iso
 
 # Каркас один на все типы записей: карточка того же формата, поиск и MCP от типа не зависят.
 FRAME = """Ты ведёшь «второй мозг» — поисковую базу прошлой работы человека: разговоров с ИИ,
@@ -31,14 +31,67 @@ FRAME = """Ты ведёшь «второй мозг» — поисковую б
   "summary": "3–6 предложений: {summary}",
   "questions": ["5–8 вопросов, которыми человек потом стал бы искать эту запись"],
   "keywords": ["15–30 ключевых слов и фраз"],
-  "atoms": [{{"kind": "decision|fix|error|command|fact|todo", "text": "..."}}]
+  "atoms": [{{"kind": "decision|fix|error|command|fact|todo", "text": "..."}}]{facts_field}
 }}
 
 Ключевые слова: названия проектов, продуктов, инструментов, людей, файлов. Русские слова давай
-в нескольких формах (клуб, клуба, клубу) и добавляй английские эквиваленты терминов.
+в нескольких формах (проект, проекта, проекту) и добавляй английские эквиваленты терминов.
 
 Атомы — конкретика, которую потом ищут дословно: {atoms} Ошибки и команды переписывай дословно.
-Нет такого — пустой список. Пиши на языке записи."""
+Нет такого — пустой список. Пиши на языке записи.{facts_rules}"""
+
+# Поле и правила фактов — только когда слой «Сейчас» включён (knowledge.enabled).
+FACTS_FIELD = (',\n  "facts": [{"text": "одно утверждение одной фразой", '
+               '"type": "state|decision|task|agreement|priority|idea", "topic": "имя темы", '
+               '"topic_kind": "project|person|area|self", "parent": "тема, частью которой эта является, или пусто", '
+               '"said_by": "me|other", "due": "ГГГГ-ММ-ДД или пусто"}]')
+
+FACTS_RULES = """
+
+Факты — знание о делах человека: его проектах, продуктах, людях, деньгах и планах, — которое будет
+верным и полезным и через месяц. Не больше 8 самых важных фактов на запись.
+Типы:
+- state — как обстоят дела: цены, параметры, метрики, условия, кто чем занимается;
+- decision — решение или правило, которое человек принял: «магазин переезжает на новую CRM»,
+  «тексты пишутся от первого лица»;
+- task — конкретное дело, которое предстоит сделать и потом можно отметить сделанным: «Отправить договор
+  юристу на проверку»;
+- agreement — обещание конкретного действия между людьми (кто, кому, что сделает): «Иван пришлёт
+  сценарий до 1 декабря»;
+- priority — на чём сейчас фокус;
+- idea — идея.
+Условия и схемы (доли в компании, доступ к материалам, распределение денег), правила работы и то,
+что будет действовать долго, — state или decision, а не task и не agreement: их нельзя «сделать».
+
+Не пиши ход самого разговора с ассистентом: что искали, что нашли в архиве, какие файлы правили,
+что поручили ассистенту, следующие шаги беседы. Из такого разговора бери только итог, который меняет
+дела человека. Технические подробности (ошибки, команды, исправления) — не факты, они остаются в атомах.
+Не факты и следы работы: хеши и сообщения коммитов, «изменения запушены в main», номера PR и merge,
+id форм и объектов, ключи, «тесты прошли», мелкие правки вёрстки (отступ, углы, футер, подпись в
+футере). Есть суть и технический след — пиши суть: «Новая страница тарифов выложена», а не
+«PR 5 влит коммитом ba3d000». Незавершённое — факт: «Новая страница тарифов ещё не опубликована».
+Тестовые и учебные данные — не дела человека: задачи-образцы вроде «Купить молоко», вымышленные
+компании и стенды для уроков, проверочные записи.
+Запись — сводка, собранная из других записей (утренняя газета, дайджест, отчёт за день или неделю)? Тогда
+фактов не выписывай: они придут из исходных записей.
+
+Пиши факт утверждением о мире, без «Пользователь…», «Автор…», имени человека, «человек…» и без
+«планировалось»: «Цена подписки — 990 ₽ в месяц», «Старый курс закрывается после выполнения обязательств
+перед студентами», «Тексты пишутся от первого лица».
+
+Тема — крупная: проект или продукт (project), человек или компания (person), область вроде финансов,
+контента или найма (area) или сам человек (self: кто он, его позиции). Тема — то, о чём факт: продукт,
+компания, человек. Не заводи тему под деталь (цену, адрес, отдельный пост или страницу) — это факт
+внутри темы проекта. Сначала ищи тему в списке «Известные темы» в сообщении и пиши её имя точно как
+там; с отступом в списке стоят части темы выше. Строка «Проект» — папка или репозиторий, где шла работа:
+это подсказка, а не тема. Разговор в папке site про договор с подрядчиком магазина — это тема магазина;
+папка shop-landing — это лендинг магазина, то есть часть магазина.
+У большого проекта бывают части: сайт, лендинг, платформа, бот, акция, запуск. Новую часть заводи темой
+с parent — именем проекта, частью которого она является (возьми его из списка или назови сам). Разовое
+событие (акция, распродажа, запуск) называй с годом: «Black Friday 2026». Факт про весь проект — в тему
+самого проекта, а не в часть.
+said_by: me — сказал, решил или пообещал сам человек; other — написал или решил кто-то другой.
+Нет фактов — пустой список."""
 
 KINDS = {
     "dialog": {
@@ -80,9 +133,11 @@ KINDS = {
 }
 
 
-def system_prompt(kind: str) -> str:
+def system_prompt(kind: str, with_facts: bool = False) -> str:
     spec = KINDS.get(kind) or KINDS["dialog"]
-    return FRAME.format(what=spec["what"], summary=spec["summary"], atoms=spec["atoms"])
+    return FRAME.format(what=spec["what"], summary=spec["summary"], atoms=spec["atoms"],
+                        facts_field=FACTS_FIELD if with_facts else "",
+                        facts_rules=FACTS_RULES if with_facts else "")
 
 
 def configured(llm: dict) -> bool:
@@ -91,7 +146,7 @@ def configured(llm: dict) -> bool:
     return bool(llm.get("base_url") and llm.get("model"))
 
 
-def build_input(row: sqlite3.Row, max_chars: int) -> str:
+def build_input(row: sqlite3.Row, max_chars: int, topics_text: str = "", project: Optional[str] = None) -> str:
     body = row["body"]
     if len(body) > max_chars:
         head = int(max_chars * 0.7)
@@ -99,13 +154,15 @@ def build_input(row: sqlite3.Row, max_chars: int) -> str:
         body = (body[:head] + f"\n\n…[пропущено {len(body) - max_chars} символов из середины]…\n\n"
                 + body[-tail:])
     label = (KINDS.get(row["kind"]) or KINDS["dialog"])["label"]
-    return (
+    text = (
         f"Источник: {row['source']}\n"
-        f"Проект: {row['project'] or '—'}\n"
+        f"Проект: {project if project is not None else (row['project'] or '—')}\n"
         f"Название: {row['title']}\n"
         f"Даты: {row['started_at'] or '—'} — {row['updated_at']}\n\n"
-        f"{label}:\n{body}"
     )
+    if topics_text:
+        text += topics_text + "\n\n"
+    return text + f"{label}:\n{body}"
 
 
 def chat(llm: dict, system: str, user: str) -> str:
@@ -122,8 +179,9 @@ def chat(llm: dict, system: str, user: str) -> str:
     if llm.get("json_mode"):
         payload["response_format"] = {"type": "json_object"}
     headers = {"Content-Type": "application/json"}
-    if llm.get("api_key"):
-        headers["Authorization"] = f"Bearer {llm['api_key']}"
+    secret = llm_settings.api_key(llm)  # config.json или связка ключей
+    if secret:
+        headers["Authorization"] = f"Bearer {secret}"
     req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=float(llm.get("timeout", 180))) as resp:
@@ -282,6 +340,13 @@ def summarize_pending(conn: sqlite3.Connection, cfg: dict, limit: Optional[int] 
     off = skip_disabled(conn, cfg)
     if off:
         log(f"без пересказа по настройке источника: {off}")
+    knowledge = cfg.get("knowledge") or {}
+    extract = bool(knowledge.get("enabled"))
+    window = int(knowledge.get("window_days", 90))
+    owner = str(knowledge.get("owner") or "")
+    if extract and owner:
+        facts.ensure_owner(conn, owner)
+        conn.commit()
     # Свежее — первым; записи, на которых модель уже падала, — в конец очереди.
     rows = conn.execute(
         f"""SELECT * FROM records
@@ -294,9 +359,18 @@ def summarize_pending(conn: sqlite3.Connection, cfg: dict, limit: Optional[int] 
     for row in rows:
         if on_progress:
             on_progress(done + failed, len(rows), row["ai_title"] or row["title"])
+        # Список тем — перед каждой записью: темы прошлой записи уже в нём.
+        topics_text = facts.topics_prompt(conn, owner) if extract else ""
+        # Для фактов — имя проекта по общему правилу: служебные папки чатов проектом не считаются.
+        project = None
+        if extract:
+            key, name = projects.project_key(row["project"])
+            project = name if key else "—"
         try:
-            answer = chat(llm, system_prompt(row["kind"]), build_input(row, int(llm.get("max_input_chars", 60000))))
-            fields = card_fields(extract_json(answer))
+            answer = chat(llm, system_prompt(row["kind"], extract),
+                          build_input(row, int(llm.get("max_input_chars", 60000)), topics_text, project))
+            card = extract_json(answer)
+            fields = card_fields(card)
         except Exception as exc:
             failed += 1
             conn.execute("UPDATE records SET summary_error = ? WHERE id = ?", (str(exc)[:500], row["id"]))
@@ -311,6 +385,11 @@ def summarize_pending(conn: sqlite3.Connection, cfg: dict, limit: Optional[int] 
              fields["atoms"], row["content_hash"], now_iso(), row["id"]),
         )
         db.reindex(conn, row["id"])
+        if extract and age_days(row["updated_at"]) <= window:
+            candidates = facts.clean_candidates(card.get("facts"))
+            for c in candidates:
+                facts.get_or_create_topic(conn, c["topic"], c["topic_kind"], parent=c["parent"])
+            facts.queue_candidates(conn, row["id"], row["updated_at"], candidates)
         conn.commit()
         done += 1
         log(f"  #{row['id']} {fields['ai_title'] or row['title']}")

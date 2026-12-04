@@ -13,7 +13,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Tuple
 
-from . import connectors, health, status as status_mod, topics
+from . import connectors, facts, health, pages, status as status_mod, topics
 from .projects import project_key
 from .timeutil import now_iso
 
@@ -72,6 +72,28 @@ def _projects(records: list, stop=()) -> dict:
     return {"projects": projects, "graph": {"edges": [list(p) for p in t.pairs]}}
 
 
+def _now(conn: sqlite3.Connection, cfg: dict) -> dict:
+    """Слой «Сейчас»: те же страницы, что отдают MCP и терминал, — чтобы панель не расходилась с ИИ.
+    В дереве только темы, у которых есть актуальные факты в них самих или в частях."""
+    tree = facts.list_topics(conn)
+    if not any(t["active"] for t in tree):
+        return {"enabled": False}
+    total = {t["id"]: t["active"] for t in tree}
+    for t in reversed(tree):  # части стоят после родителя: снизу вверх суммы доходят до верхних тем
+        if t["parent_id"] in total:
+            total[t["parent_id"]] += total[t["id"]]
+    shown = [{"name": t["name"], "kind": t["kind"], "depth": t["depth"], "active": t["active"],
+              "total": total[t["id"]], "aliases": t["aliases"] or ""} for t in tree if total[t["id"]]]
+    return {
+        "enabled": True,
+        "overview": pages.overview(conn, cfg),
+        "open": pages.open_items_page(conn, cfg),
+        "ideas": pages.ideas_page(conn, cfg),
+        "topics": shown,
+        "pages": {t["name"]: pages.topic_page(conn, cfg, t["name"]) for t in shown},
+    }
+
+
 def collect(conn: sqlite3.Connection, cfg: dict) -> dict:
     st = status_mod.read(status_mod.status_path(cfg))
     state = st.get("state") or "none"
@@ -119,6 +141,7 @@ def collect(conn: sqlite3.Connection, cfg: dict) -> dict:
         "batch_limit": int(cfg["llm"].get("batch_limit", 40)),
         "preview_chars": PREVIEW_CHARS,
         "records": records,
+        "now": _now(conn, cfg),
         **_projects(records, cfg.get("topic_stopwords") or ()),
     }
 

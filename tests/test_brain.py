@@ -23,6 +23,9 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 NOW = datetime(2026, 11, 11, 12, 0, tzinfo=timezone.utc)
 
+import pathlib as _pathlib, sys as _sys  # noqa: E401
+_sys.path.insert(0, str(_pathlib.Path(__file__).resolve().parent))  # и для `-m unittest tests.test_X`
+import _pin_security  # noqa: F401,E402 — BRAIN_SECURITY не указывает на настоящую связку ключей
 from brain import config, db, status, summarize  # noqa: E402
 from brain import connectors  # noqa: E402
 from brain import search as search_mod  # noqa: E402
@@ -950,6 +953,21 @@ class GitHubRepoTests(GitHubCase):
         self.assertIsInstance(ctx.exception, Fatal)  # обрыв связи не вина репозитория: без подсказки про exclude_repos
 
 
+class GitHubSetupTests(GitHubCase):
+    def test_detect_and_check_use_gh_token(self):
+        conn = GitHubConnector(self.cfg)
+        self.assertEqual(conn.detect(), "вход в gh выполнен")
+        self.assertEqual(conn.check(), "аккаунт vm")
+
+    def test_without_gh_login_check_explains(self):
+        self.cfg["sources"]["github"]["token_command"] = [sys.executable, "-c", "import sys; sys.exit(1)"]
+        conn = GitHubConnector(self.cfg)
+        self.assertIsNone(conn.detect())
+        with self.assertRaises(RuntimeError) as ctx:
+            conn.check()
+        self.assertIn("gh auth login", str(ctx.exception))
+
+
 class FakeLLM(http.server.BaseHTTPRequestHandler):
     requests = []
 
@@ -1460,7 +1478,7 @@ class YouTubeTests(unittest.TestCase):
         self.cfg["sources"]["youtube"].update(channels=["@mine"], key_command=[sys.executable, "-c", "raise SystemExit(1)"])
         with self.assertRaises(RuntimeError) as err:
             list(self.connector(self.cfg).fetch(None))
-        self.assertIn("security add-generic-password -s brain-youtube -a default -w", str(err.exception))
+        self.assertIn("security add-generic-password -U -s brain-youtube -a default -w", str(err.exception))
 
     def test_channel_spec_and_sync(self):
         from brain.connectors.youtube import channel_query
@@ -1474,6 +1492,20 @@ class YouTubeTests(unittest.TestCase):
         self.assertEqual((hit["source"], hit["title"]), ("youtube", "Видео new"))
         totals = sync_mod.sync(self.cfg, self.conn, only="youtube", log=lambda *_: None)
         self.assertEqual((totals["youtube"]["new"], totals["youtube"]["changed"]), (0, 0))
+
+    def test_check_finds_channels(self):
+        self.assertEqual(self.connector(self.cfg).check(), "каналы найдены: Мой канал")
+
+    def test_check_names_missing_channel(self):
+        self.cfg["sources"]["youtube"]["channels"] = ["@mine", "@nobody"]
+        with self.assertRaises(RuntimeError) as ctx:
+            self.connector(self.cfg).check()
+        self.assertIn("@nobody", str(ctx.exception))
+
+    def test_detect_sees_saved_key(self):
+        from unittest import mock
+        with mock.patch("brain.secret_store.exists", return_value=True):
+            self.assertEqual(self.connector(self.cfg).detect(), "ключ API сохранён")
 
 
 class FakeTelegram(http.server.BaseHTTPRequestHandler):
@@ -1579,6 +1611,17 @@ class TelegramTests(unittest.TestCase):
         self.assertIn("mine/2", got)
         self.assertEqual(json.loads(second[-1].cursor), {"mine": {"max": 9}})
 
+    def test_detect_shows_saved_channels_offline(self):
+        self.assertEqual(self.fetch_detect(["@mychannel", "https://t.me/other"]), "каналы: @mychannel, @other")
+        self.assertEqual(self.fetch_detect(["", "  ", "mine"]), "каналы: @mine")
+        self.assertIsNone(self.fetch_detect([]))
+        self.assertIsNone(self.fetch_detect(["", " "]))
+        self.assertEqual(FakeTelegram.hits, [])
+
+    def fetch_detect(self, channels):
+        self.cfg["sources"]["telegram"]["channels"] = channels
+        return self.connector(self.cfg).detect()
+
     def test_bad_channels_and_sync(self):
         from brain.connectors.telegram import channel_name
         self.assertEqual([channel_name(x) for x in ("mine", "@mine", "https://t.me/mine", "t.me/s/mine?before=5")], ["mine"] * 4)
@@ -1598,6 +1641,20 @@ class TelegramTests(unittest.TestCase):
         self.assertEqual((hit["source"], hit["location"]), ("telegram", "https://t.me/mine/7"))
         totals = sync_mod.sync(self.cfg, self.conn, only="telegram", log=lambda *_: None)
         self.assertEqual((totals["telegram"]["new"], totals["telegram"]["changed"]), (0, 0))
+
+    def test_check_finds_channel(self):
+        self.assertEqual(self.connector(self.cfg).check(), "каналы найдены: Мой канал")
+
+    def test_check_names_channel_without_posts(self):
+        self.cfg["sources"]["telegram"]["channels"] = ["mine", "other_channel"]
+        with self.assertRaises(RuntimeError) as ctx:
+            self.connector(self.cfg).check()
+        self.assertIn("@other_channel", str(ctx.exception))
+
+    def test_check_needs_channels(self):
+        self.cfg["sources"]["telegram"]["channels"] = []
+        with self.assertRaises(RuntimeError):
+            self.connector(self.cfg).check()
 
 
 class MCPTests(unittest.TestCase):
@@ -1628,8 +1685,12 @@ class MCPTests(unittest.TestCase):
         replies = {r["id"]: r for r in map(json.loads, proc.stdout.decode().splitlines())}
         self.assertEqual(sorted(replies), [1, 2, 3, 4, 5, 6])
         self.assertEqual(replies[1]["result"]["protocolVersion"], "2025-06-18")
-        self.assertEqual([t["name"] for t in replies[2]["result"]["tools"]], ["search", "get_record", "recent", "project"])
-        self.assertTrue(all(t["annotations"]["readOnlyHint"] for t in replies[2]["result"]["tools"]))
+        self.assertEqual([t["name"] for t in replies[2]["result"]["tools"]],
+                         ["search", "get_record", "recent", "project", "overview", "topic", "open_items", "ideas",
+                          "remember", "set_status"])
+        writes = {"remember", "set_status"}
+        self.assertTrue(all(t["annotations"]["readOnlyHint"] == (t["name"] not in writes)
+                            for t in replies[2]["result"]["tools"]))
         self.assertIn("Второй мозг", replies[3]["result"]["content"][0]["text"])
         self.assertIn("настроим поиск BM25", replies[4]["result"]["content"][0]["text"])
         self.assertEqual(replies[5]["error"]["code"], -32601)

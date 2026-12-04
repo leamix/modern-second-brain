@@ -1,0 +1,242 @@
+/* Эксперимент: панель в стиле Glisse (glisse.kelvinzhang.com) — Liquid Glass от Apple.
+   Подключается после app.css и перекрывает токены и вид компонентов. Убрать файл — вернётся прежний стиль. */
+
+:root, :root[data-theme="light"] {
+  --font-display: 'Geist', ui-sans-serif, system-ui, sans-serif;
+  --font-body: 'Geist', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+
+  --color-bg: #F2F2F4;
+  --color-surface: #FFFFFF;
+  --color-surface-sunken: #ECECEF;
+  --color-line: #E5E5EA;
+  --color-line-strong: #AEAEB2;
+  --color-ink: #0A0A0A;
+  --color-ink-muted: #5E5E64;
+  --color-ink-subtle: #8E8E93;
+  --color-accent: #007AFF;
+  --color-accent-hover: #0066D6;
+  --color-on-accent: #FFFFFF;
+  --color-accent-soft: rgba(0, 122, 255, .12);
+  --color-accent-text: #0064D2;
+  --color-success: #1E9E45;
+  --color-success-soft: rgba(52, 199, 89, .14);
+  --color-warning: #B76E00;
+  --color-warning-soft: rgba(255, 159, 10, .16);
+  --color-danger: #E0352B;
+  --color-danger-soft: rgba(255, 59, 48, .12);
+
+  --glass: rgba(255, 255, 255, .6);
+  --glass-thin: rgba(236, 235, 234, .6);
+  --glass-strong: rgba(250, 250, 252, .86);
+  --glass-edge: rgba(0, 0, 0, .08);
+  --glass-hairline: rgba(0, 0, 0, .07);
+  --glass-frost: blur(16px) saturate(1.5);
+  --glass-wallpaper:
+    radial-gradient(60% 55% at 92% -8%, rgba(255, 149, 0, .30) 0, transparent 62%),
+    radial-gradient(55% 55% at 4% 108%, rgba(0, 122, 255, .20) 0, transparent 62%),
+    radial-gradient(40% 40% at 55% 45%, rgba(255, 45, 85, .06) 0, transparent 70%),
+    #F2F2F4;
+  --g-field: rgba(118, 118, 128, .12);
+  --g-field-hover: rgba(118, 118, 128, .2);
+  --g-thumb: #FFFFFF;
+  --g-drop: 0 12px 40px rgba(25, 25, 35, .10), 0 1px 3px rgba(25, 25, 35, .06);
+  --shadow-1: 0 1px 3px rgba(25, 25, 35, .06);
+  --shadow-3: 0 24px 60px rgba(25, 25, 35, .18);
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --color-bg: #0A0A0A;
+  --color-surface: #1C1C1F;
+  --color-surface-sunken: #141416;
+  --color-line: #232326;
+  --color-line-strong: #48484A;
+  --color-ink: #FAFAFA;
+  --color-ink-muted: #A1A1A6;
+  --color-ink-subtle: rgba(235, 235, 245, .5);
+  --color-accent: #0091FF;
+  --color-accent-hover: #2AA2FF;
+  --color-on-accent: #FFFFFF;
+  --color-accent-soft: rgba(0, 145, 255, .2);
+  --color-accent-text: #4DB0FF;
+  --color-success: #30D158;
+  --color-success-soft: rgba(48, 209, 88, .16);
+  --color-warning: #FFB340;
+  --color-warning-soft: rgba(255, 159, 10, .16);
+  --color-danger: #FF4245;
+  --color-danger-soft: rgba(255, 66, 69, .16);
+
+  --glass: rgba(40, 40, 40, .62);
+  --glass-thin: rgba(19, 19, 19, .62);
+  --glass-strong: rgba(44, 44, 46, .86);
+  --glass-edge: rgba(255, 255, 255, .08);
+  --glass-hairline: rgba(235, 235, 245, .1);
+  --glass-frost: blur(16px) saturate(1.5);
+  --glass-wallpaper:
+    radial-gradient(55% 50% at 95% -10%, rgba(255, 110, 30, .34) 0, transparent 62%),
+    radial-gradient(45% 45% at 70% 8%, rgba(255, 45, 110, .14) 0, transparent 60%),
+    radial-gradient(55% 55% at 0% 110%, rgba(40, 90, 255, .26) 0, transparent 62%),
+    #0A0A0A;
+  --g-field: rgba(110, 110, 110, .35);
+  --g-field-hover: rgba(150, 150, 150, .4);
+  --g-thumb: rgba(235, 235, 245, .3);
+  --g-drop: 0 16px 48px rgba(0, 0, 0, .38);
+  --shadow-1: 0 1px 3px rgba(0, 0, 0, .4);
+  --shadow-3: 0 24px 60px rgba(0, 0, 0, .6);
+  color-scheme: dark;
+}
+
+:root {
+  --r-s: 8px; --r-m: 12px; --r-l: 20px;
+  --hair: var(--glass-hairline);
+  --frost: var(--glass-frost);
+  --wallpaper: var(--glass-wallpaper);
+}
+
+body { font: 400 15px/1.5 var(--font-body); letter-spacing: -.005em; }
+body::before { background: var(--wallpaper); }
+::selection { background: var(--accent-soft); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Оболочка: сайдбар Glisse, контент справа от него */
+.shell { --lg-sidebar-width: 236px; }
+.inset { padding-top: 8px; min-height: 100svh; }
+.inset > .wrap { width: 100%; max-width: 1120px; padding: 0 36px 64px; }
+.lg-sidebar-panel { font-family: var(--font-body); }
+.sb-brand { display: flex; align-items: center; gap: 8px; padding: 4px 4px 10px 8px; }
+.sb-word { font-size: 19px; font-weight: 650; letter-spacing: -.035em; }
+.sb-ver { font-size: 11px; color: var(--lg-muted, var(--ink-subtle)); }
+.sb-brand .lg-sidebar-trigger, .sb-brand > button:last-child { margin-left: auto; }
+.lg-sidebar-menu-button .icon { width: 16px; height: 16px; stroke-width: 1.6; color: var(--accent); }
+.sb-sync { display: flex; align-items: center; gap: 9px; width: 100%; padding: 7px 8px; border: 0; border-radius: 8px; background: none; color: var(--lg-muted, var(--ink-muted)); font-size: 12px; text-align: left; line-height: 1.3; }
+.sb-sync:hover { background: var(--lg-hover, var(--hair)); color: var(--lg-foreground, var(--ink)); }
+.sb-sync em { font-style: normal; color: var(--danger); }
+.sb-theme { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 8px 4px; font-size: 13px; font-weight: 500; }
+.dot { box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 22%, transparent); }
+.dot.err { box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 22%, transparent); }
+
+/* Стекло: тонкий край внутрь вместо рамки, как у .lg-glass */
+.glass {
+  background: var(--glass);
+  border: 0;
+  box-shadow: inset 0 0 0 .5px var(--glass-edge), inset 0 1px 0 rgba(255, 255, 255, .05), var(--g-drop);
+  -webkit-backdrop-filter: var(--frost); backdrop-filter: var(--frost);
+}
+.card { border-radius: var(--r-l); padding: 20px 22px; }
+.card h3 { font: 600 15px/1.3 var(--font-body); letter-spacing: -.01em; }
+
+/* Заголовки — плотный Geist вместо антиквы */
+.hero { padding-top: 56px; }
+.hero h1 { font: 650 40px/1.1 var(--font-display); letter-spacing: -.045em; }
+.hero .sub { font-size: 17px; color: var(--ink-muted); }
+.stats strong, .step strong, .chain b { font-family: var(--font-display); font-weight: 600; letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
+.sec-head h2, .step .lab, .res .ty, .quick span {
+  font: 600 12px var(--font-body); letter-spacing: 0; text-transform: none; color: var(--ink-subtle);
+}
+.sec-head h2 { font-size: 13px; color: var(--ink-muted); }
+h1, h2 { letter-spacing: -.03em; }
+
+/* Поле поиска — капсула из стекла */
+.finder input {
+  height: 52px; border: 0; border-radius: 26px; font-size: 16px;
+  background: var(--g-field);
+  box-shadow: inset 0 0 0 .5px var(--glass-edge), var(--g-drop);
+}
+.finder input:hover { background: var(--g-field-hover); }
+.finder input:focus { border: 0; box-shadow: inset 0 0 0 .5px var(--glass-edge), 0 0 0 3px var(--accent-soft), var(--g-drop); }
+.finder > .icon { top: 16px; }
+.finder > kbd { top: 15px; }
+kbd { border: 0; background: var(--g-field); border-radius: 6px; color: var(--ink-muted); font-family: var(--font-body); }
+.panel { border: 0; border-radius: var(--r-l); box-shadow: inset 0 0 0 .5px var(--glass-edge), var(--shadow-3); top: 60px; }
+.res button { border-radius: 10px; }
+
+/* Капсулы: чипы, быстрые ссылки, фильтры */
+.chip, .quick button, .chips button, .sf button {
+  border: 0; border-radius: 999px; background: var(--g-field); color: var(--ink);
+  box-shadow: inset 0 0 0 .5px var(--glass-edge);
+  transition: background-color 160ms, color 160ms;
+}
+.chip:hover, .quick button:hover, .chips button:hover, .sf button:hover { background: var(--g-field-hover); border-color: transparent; }
+.chips button[aria-pressed="true"], .sf button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+
+/* Сегменты — трек и «бегунок» как в iOS 26 */
+.seg { padding: 3px; border-radius: 999px; background: var(--g-field); box-shadow: inset 0 0 0 .5px var(--glass-edge); }
+.seg button { height: 28px; padding: 0 12px; border-radius: 999px; color: var(--ink-muted); transition: background-color 200ms, color 200ms; }
+.seg button:hover { color: var(--ink); }
+.seg button[aria-pressed="true"] { background: var(--g-thumb); color: var(--ink); box-shadow: 0 2px 8px rgba(0, 0, 0, .18), inset 0 0 0 .5px var(--glass-edge); }
+
+/* Показатели */
+.stats { border-radius: var(--r-l); }
+.stats button { border-left-color: var(--hair); padding: 14px 20px; }
+.stats button[aria-pressed="true"] { background: var(--glass-strong); box-shadow: inset 0 -2px 0 var(--accent); }
+
+/* Строки, пилюли, кнопки «готово» */
+.item, .proj { border-top-color: var(--hair); }
+.pill { border-radius: 999px; padding: 1px 9px; }
+.check { border: 0; background: var(--g-field); box-shadow: inset 0 0 0 .5px var(--glass-edge); }
+.check:hover { background: var(--success); color: #fff; }
+.bar { background: var(--g-field); }
+.bar i { background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 60%, #fff)); opacity: 1; }
+.mini.bars i { background: var(--accent); opacity: .7; }
+.step { border: 0; border-radius: 16px; background: var(--g-field); box-shadow: inset 0 0 0 .5px var(--glass-edge); }
+.step:hover { background: var(--g-field-hover); }
+.step[aria-expanded="true"] { background: var(--glass-strong); box-shadow: inset 0 0 0 1px var(--accent); }
+.link, .more { color: var(--accent-text); }
+
+/* Карточка записи — плавающий лист из стекла */
+.scrim { background: rgba(0, 0, 0, .35); -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
+.rp {
+  top: 8px; right: 8px; bottom: 8px; width: min(560px, calc(100vw - 16px));
+  border: 0; border-radius: 22px;
+  background: var(--glass-strong);
+  box-shadow: inset 0 0 0 .5px var(--glass-edge), var(--shadow-3);
+  -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6);
+}
+.rp-tabs { background: transparent; }
+.dialog-wrap { background: rgba(0, 0, 0, .4); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
+.toast {
+  border-radius: 999px; padding: 11px 18px;
+  background: var(--glass-strong); color: var(--ink);
+  box-shadow: inset 0 0 0 .5px var(--glass-edge), var(--shadow-3);
+  -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6);
+}
+
+/* Граф: сцена — отдельное «окно» со скруглением рядом с сайдбаром */
+.inset > .gmain { padding: 0 8px 8px 0; }
+.gstage { height: calc(100dvh - 16px); border-radius: 20px; box-shadow: inset 0 0 0 .5px var(--glass-edge); }
+
+@media (max-width: 760px) {
+  .inset > .wrap { padding: 0 16px 48px; }
+  .hero h1 { font-size: 30px; }
+}
+
+/* Мелкие подписи: Geist вместо моноширинного капслока */
+.res .ty, .quick span, .sec-head h2, .step .lab, .rp h3, .rp .ty, .phead .crumbs, .pcard .kind, .part, .month,
+.htable th, .day h3, .ratoms .ty, .gpop h4, .gp-head .kind, .gp-body h3 {
+  font-family: var(--font-body); font-weight: 600; letter-spacing: 0; text-transform: none;
+}
+.phead .crumbs, .pcard .kind, .day h3, .month { font-size: 13px; color: var(--ink-subtle); }
+.phead h1 { font: 650 36px/1.1 var(--font-display); letter-spacing: -.045em; }
+.pcard { border-radius: var(--r-l); }
+
+/* Сегменты Glisse: счётчики внутри подписи */
+.gseg .num { margin-left: 6px; font-family: var(--font-body); font-size: 11px; opacity: .55; }
+.card-head { flex-wrap: wrap; }
+.gseg { flex: none; --lg-tab-width: 100px; }
+#attention .gseg { --lg-tab-width: 118px; }
+.chips button[aria-pressed="true"] .num, .sf button[aria-pressed="true"] .num { color: rgba(255, 255, 255, .78); }
+/* Сцена стала уже из-за сайдбара: попап фильтров ложится поверх панели узла, а не под неё */
+.gbar { z-index: 6; }
+/* Телефон: сегменты уже, счётчики в них прячутся — чтобы не было горизонтальной прокрутки */
+@media (max-width: 640px) {
+  .gseg, #attention .gseg { --lg-tab-width: 80px; }
+  #attention .gseg { --lg-tab-width: 92px; }
+  .gseg .num { display: none; }
+}
+/* Узкая карточка «Требует внимания»: сегмент без счётчиков */
+#attention { container-type: inline-size; }
+@container (max-width: 420px) {
+  #attention .gseg { --lg-tab-width: 94px; }
+  #attention .gseg .num { display: none; }
+}

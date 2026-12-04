@@ -1,4 +1,4 @@
-/* Данные, вкладки, адреса, поиск, карточка записи и вкладки Обзор, Граф, Проекты, Записи. */
+/* Данные, вкладки, адреса, поиск, карточка записи и вкладки Сейчас, Обзор, Граф, Проекты, Записи. */
 
 // ---- Хелперы
 const $ = (s, el = document) => el.querySelector(s);
@@ -181,6 +181,7 @@ function snippet(sn, q) {
 
 // ---- Адреса вкладок
 const TABS = {
+  now: { title: "Сейчас", render: renderNow },
   overview: { title: "Обзор", render: renderOverview },
   graph: { title: "Граф", render: renderGraph },
   projects: { title: "Проекты", render: renderProjects },
@@ -194,7 +195,9 @@ function parseHash() {
   const arg = decodeURIComponent(rest.join("/"));
   if (tab === "project") return { tab: "projects", arg };
   if (tab === "topic") return { tab: "topics", arg };
-  return TABS[tab] ? { tab, arg } : { tab: "overview", arg: "" };
+  if (TABS[tab]) return { tab, arg };
+  // Пустой адрес ведёт на «Сейчас», если слой фактов включён; иначе — на обзор архива.
+  return { tab: !tab && DATA.now?.enabled ? "now" : "overview", arg: "" };
 }
 function route() {
   const r = parseHash();
@@ -1421,6 +1424,132 @@ function renderKnowledge() {
   $("#k-project").value = kf.pkey;
   $("#q-knowledge").value = kf.q;
   drawKnowledge();
+}
+
+// ---- 00 Сейчас: слой фактов. Тексты те же, что отдают MCP и терминал (brain overview, topic, open_items, ideas),
+// панель только раскладывает их по карточкам и делает ссылки: тема — на её страницу, «id N» — на запись архива.
+const NOWD = DATA.now || { enabled: false };
+const NOW_TOPICS = NOWD.topics || [];
+// Имена в тексте уже экранированы; длинные первыми, чтобы «Telegram-бот Simple Claw» не стал «Simple Claw».
+const NOW_ESC = NOW_TOPICS.map((t) => [esc(t.name), t.name]).sort((a, b) => b[0].length - a[0].length);
+const NOW_BY_ESC = new Map(NOW_ESC);
+const KIND_WORD = { project: "проект", person: "человек", area: "область", self: "я" };
+const nowHash = (name) => `#now/t/${encodeURIComponent(name)}`;
+const nowLink = (e) => (NOW_BY_ESC.has(e) ? `<a href="${nowHash(NOW_BY_ESC.get(e))}">${e}</a>` : e);
+const nowList = (list) => list.split(", ").map(nowLink).join(", ");
+
+function nowInline(raw) {
+  let s = esc(raw), head = "";
+  const no = s.match(/^\[№(\d+)\]\s*/);
+  if (no) {
+    head = `<span class="fact-no" title="Номер факта: его называют ИИ, чтобы закрыть или заменить факт">№${no[1]}</span>`;
+    s = s.slice(no[0].length);
+  }
+  const rec = s.match(/^\[id (\d+)\]\s*/);
+  if (rec) { head = `<button class="rec-link" type="button" data-open="${rec[1]}">запись ${rec[1]}</button>`; s = s.slice(rec[0].length); }
+  // «Тема: факт» — факт из части проекта или из другой темы.
+  const prefix = NOW_ESC.find(([e]) => s.startsWith(e + ": "));
+  if (prefix) s = `${nowLink(prefix[0])}: ${s.slice(prefix[0].length + 2)}`;
+  s = s
+    .replace(/ — (\d{4}-\d{2}-\d{2}(?:, |$).*)$/, (_, m) => ` <span class="now-when">${m}</span>`)
+    .replace(/\bid (\d+)\b/g, (_, id) => `<button class="rec-link" type="button" data-open="${id}">id ${id}</button>`)
+    .replace(/(просрочено на \d+ дн\.)/g, `<span class="now-flag err">$1</span>`)
+    .replace(/(давно без движения)/g, `<span class="now-flag wait">$1</span>`)
+    .replace(/(⚠ возможно, устарело:[^<]*)/g, `<span class="now-flag wait">$1</span>`)
+    .replace(/\*\*(.+?)\*\*/g, (_, x) => `<b>${nowLink(x)}</b>`)
+    .replace(/\(части: (.+?)\)/, (_, x) => `<span class="now-parts">части: ${nowList(x)}</span>`)
+    .replace(/topic «(.+)»$/, (_, x) => `все в теме ${nowLink(x)}`)
+    .replace(/ — open_items$/, ` — <a href="#now/open">всё открытое</a>`)
+    .replace(/ — topic по (?:теме|имени проекта)$/, " — открой тему слева");
+  return head ? `${head} ${s}` : s;
+}
+
+function nowBlocks(md) {
+  const out = { title: "", lede: [], sections: [] };
+  let cur = null;
+  for (const l of (md || "").split("\n")) {
+    if (!l.trim()) continue;
+    if (l.startsWith("# ")) out.title = l.slice(2);
+    else if (l.startsWith("## ")) { cur = { h: l.slice(3), items: [] }; out.sections.push(cur); }
+    else if (cur) cur.items.push(l);
+    else out.lede.push(l);
+  }
+  return out;
+}
+
+function nowMeta(line) {
+  const parts = line.match(/^Части: (.+?)( — .*)?$/);
+  if (parts) return `Части: ${nowList(esc(parts[1]))}<span class="muted">${esc(parts[2] || "")}</span>`;
+  const up = line.match(/^Входит в: (.+)$/);
+  if (up) return `Входит в: ${nowLink(esc(up[1]))}`;
+  return esc(line);
+}
+
+function nowSections(sections) {
+  if (!sections.length) return empty("Пока пусто", "Факты появятся после следующих синхронизаций.");
+  return sections.map((sec) => {
+    const facts = sec.items.filter((l) => !l.startsWith("…")).length;
+    return `<article class="card now-sec">
+      <h2 class="card-title">${esc(sec.h)}${facts ? ` <span class="num muted">${n(facts)}</span>` : ""}</h2>
+      <ul class="now-list">${sec.items.map((l) => `<li${l.startsWith("…") ? ' class="now-more"' : ""}>${nowInline(l)}</li>`).join("")}</ul>
+    </article>`;
+  }).join("");
+}
+
+function nowTree(current) {
+  const q = nrm($("#q-now").value.trim());
+  const list = q ? NOW_TOPICS.filter((t) => nrm(`${t.name} ${t.aliases}`).includes(q)) : NOW_TOPICS;
+  $("#now-tree").innerHTML = list.length ? list.map((t) => `<li><a href="${nowHash(t.name)}" style="--depth:${q ? 0 : t.depth}"
+      ${t.name === current ? 'aria-current="page"' : ""} title="${esc(KIND_WORD[t.kind] || t.kind)}${t.aliases ? ` · ${esc(t.aliases)}` : ""}">
+      <span class="t">${t.kind === "self" ? "Я · " : ""}${esc(t.name)}</span><span class="num">${n(t.total)}</span></a></li>`).join("")
+    : `<li class="muted now-none">Нет такой темы</li>`;
+  $("#now-tree [aria-current]")?.scrollIntoView({ block: "nearest" });
+}
+
+let nowReady = false, nowMd = "";
+function renderNow(arg) {
+  const view = arg.startsWith("t/") ? "topic" : arg;
+  const name = view === "topic" ? arg.slice(2) : "";
+  if (!nowReady) {
+    nowReady = true;
+    $("#now-views").innerHTML = [["", "Обзор"], ["open", "Открытое"], ["ideas", "Идеи"]]
+      .map(([v, label]) => `<button type="button" data-v="${v}">${label}</button>`).join("");
+    $("#now-views").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) go(b.dataset.v ? `#now/${b.dataset.v}` : "#now"); });
+    $("#q-now").addEventListener("input", () => nowTree(current?.arg?.startsWith("t/") ? current.arg.slice(2) : ""));
+    $("#now-copy").addEventListener("click", (e) => { e.currentTarget.dataset.copy = nowMd; copyText(e.currentTarget); });
+    $("#now-body").addEventListener("click", (e) => { const b = e.target.closest("[data-open]"); if (b) openRecord(+b.dataset.open); });
+  }
+  $("#now-views").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === view)));
+  nowTree(name);
+  const facts = NOW_TOPICS.reduce((s, t) => s + t.active, 0);
+  if (!NOWD.enabled) {
+    $("#now-title").textContent = "Сейчас";
+    $("#now-sub").innerHTML = "";
+    $("#now-meta").innerHTML = "";
+    $("#now-copy").hidden = true;
+    $("#now-body").innerHTML = empty("Слой «Сейчас» пока пуст",
+      "Включи knowledge.enabled в config.json: факты появятся после следующих синхронизаций, а здесь — после brain dashboard.");
+    return;
+  }
+  nowMd = view === "topic" ? NOWD.pages[name] || "" : NOWD[view || "overview"] || "";
+  const b = nowBlocks(nowMd);
+  $("#now-copy").hidden = !nowMd;
+  if (view === "topic" && !NOWD.pages[name]) {
+    $("#now-title").textContent = name || "Тема";
+    $("#now-sub").textContent = "";
+    $("#now-meta").innerHTML = "";
+    $("#now-body").innerHTML = empty("Такой темы нет", "Выбери тему в списке слева.");
+    return;
+  }
+  const t = NOW_TOPICS.find((x) => x.name === name);
+  $("#now-title").textContent = view === "topic" ? b.title : { "": "Сейчас", open: "Открытое", ideas: "Идеи" }[view] || "Сейчас";
+  $("#now-sub").innerHTML = view === "topic"
+    ? `${esc(KIND_WORD[t?.kind] || "тема")} · ${words(t?.total || 0, ["актуальный факт", "актуальных факта", "актуальных фактов"])}`
+    : view === "open" ? "Задачи и договорённости из всех тем: сначала просроченное, в конце — давно без движения."
+    : view === "ideas" ? "Идеи по темам, свежие сверху."
+    : `Что верно сейчас по всем источникам: ${words(facts, ["факт", "факта", "фактов"])} в ${words(NOW_TOPICS.length, ["теме", "темах", "темах"])}. То же видит ИИ через второй мозг.`;
+  $("#now-meta").innerHTML = view === "topic" ? b.lede.map((l) => `<p>${nowMeta(l)}</p>`).join("") : "";
+  $("#now-body").innerHTML = nowSections(b.sections);
 }
 
 let recordsReady = false;

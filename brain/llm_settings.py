@@ -1,16 +1,19 @@
-"""Настройки модели для CLI и BrainBar. Секреты никогда не входят в ответ интерфейсу."""
+"""Настройки модели для CLI, панели и BrainBar. Секреты никогда не входят в ответ интерфейсу.
+
+Ключ модели лежит в связке ключей (сервис brain-llm, аккаунт — адрес провайдера). Ключ в config.json
+от установок до связки ключей читается по-прежнему; новый ключ его заменяет.
+"""
 from __future__ import annotations
 
 import copy
 import json
 import os
-import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from . import config
+from . import config, secret_store
 
 PROVIDERS = (
     ("SimpleClaw", "https://simple-claw.ru/v1", True),
@@ -20,6 +23,7 @@ PROVIDERS = (
 )
 PROFILE_FIELDS = ("model", "api_key", "json_mode", "use_env_key")
 CLI_PROVIDERS = {"codex_cli": "Codex CLI", "claude_cli": "Claude Code CLI"}
+KEY_SERVICE = "brain-llm"
 
 
 def endpoint(value: str) -> str:
@@ -62,11 +66,8 @@ def processor(llm: dict) -> dict:
 
 
 def read_raw() -> dict:
-    path = config.config_path()
-    if not path.exists():
-        return {}
-    data = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(data, dict) or not isinstance(data.get("llm", {}), dict):
+    data = config.read_raw()
+    if not isinstance(data.get("llm", {}), dict):
         raise ValueError("В config.json ожидается объект настроек с секцией llm.")
     profiles = data.get("llm", {}).get("profiles", {})
     if not isinstance(profiles, dict) or any(not isinstance(p, dict) for p in profiles.values()):
@@ -87,9 +88,25 @@ def profile(raw: dict, url: str) -> dict:
 
 
 def api_key(settings: dict) -> str:
+    """Ключ для запроса: из окружения, из config.json (старые установки), иначе из связки ключей."""
     if settings.get("use_env_key") and os.environ.get("BRAIN_LLM_API_KEY"):
         return os.environ["BRAIN_LLM_API_KEY"]
-    return settings.get("api_key", "")
+    if settings.get("api_key"):
+        return settings["api_key"]
+    try:
+        return secret_store.get(KEY_SERVICE, endpoint(settings.get("base_url", ""))) if settings.get("base_url") else ""
+    except (RuntimeError, ValueError):
+        return ""
+
+
+def has_key(settings: dict, url: str) -> bool:
+    """Есть ли ключ, не читая сам секрет из связки ключей."""
+    if (settings.get("use_env_key") and os.environ.get("BRAIN_LLM_API_KEY")) or settings.get("api_key"):
+        return True
+    try:
+        return secret_store.exists(KEY_SERVICE, url)
+    except RuntimeError:
+        return False
 
 
 def describe(raw: dict = None) -> dict:
@@ -110,7 +127,7 @@ def describe(raw: dict = None) -> dict:
         saved = profile(raw, url)
         providers.append({
             "name": provider_name(url), "base_url": url, "model": saved.get("model", ""),
-            "json_mode": saved.get("json_mode", True), "has_api_key": bool(api_key(saved)),
+            "json_mode": saved.get("json_mode", True), "has_api_key": has_key(saved, url),
             "key_from_env": bool(saved.get("use_env_key") and os.environ.get("BRAIN_LLM_API_KEY")),
             "custom": url not in [base for _, base, _ in PROVIDERS],
             "requires_key": any(url == base and required for _, base, required in PROVIDERS),
@@ -202,12 +219,13 @@ def save(payload: dict) -> dict:
     provider = payload.get("provider")
     if provider is not None and not isinstance(provider, str):
         raise ValueError("Провайдер должен быть строкой.")
+    in_config = None
+    old_url = endpoint(llm["base_url"]) if llm.get("base_url") else ""
+    previous = llm.get("provider")
     if provider in CLI_PROVIDERS:
         model = payload.get("model", "")
         if not isinstance(model, str) or not model.strip() or any(c in model for c in "\n\r\0"):
             raise ValueError("Укажи название модели без переносов.")
-        old_url = endpoint(llm["base_url"]) if llm.get("base_url") else ""
-        previous = llm.get("provider")
         if previous in CLI_PROVIDERS:
             llm["codex_model" if previous == "codex_cli" else "claude_model"] = llm.get("model", "")
         elif old_url:
@@ -220,30 +238,24 @@ def save(payload: dict) -> dict:
             raise ValueError("Выбери модель из списка или введи её название.")
         if any(chosen["base_url"] == base and required for _, base, required in PROVIDERS) and not api_key(chosen):
             raise ValueError("Для этого провайдера нужен API-ключ.")
+        if "api_key" in payload and chosen.get("api_key"):
+            try:
+                secret_store.put(KEY_SERVICE, chosen["base_url"], chosen["api_key"])
+                chosen["api_key"] = ""
+            except (RuntimeError, ValueError) as exc:
+                in_config = str(exc)
         profiles = llm.setdefault("profiles", {})
-        old_url = endpoint(llm["base_url"]) if llm.get("base_url") else ""
-        if llm.get("provider") in CLI_PROVIDERS:
-            llm["codex_model" if llm["provider"] == "codex_cli" else "claude_model"] = llm.get("model", "")
+        if previous in CLI_PROVIDERS:
+            llm["codex_model" if previous == "codex_cli" else "claude_model"] = llm.get("model", "")
         elif old_url:
             profiles[old_url] = profile(raw, old_url)
         llm["provider"] = "api"
         profiles[chosen["base_url"]] = {key: chosen[key] for key in PROFILE_FIELDS if key in chosen}
         llm.update({key: chosen.get(key, "" if key == "api_key" else None) for key in PROFILE_FIELDS})
         llm["base_url"] = chosen["base_url"]
-    path = config.config_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = None
-    try:
-        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
-                                         prefix=f".{path.name}.", suffix=".tmp", delete=False) as out:
-            temporary = out.name
-            os.fchmod(out.fileno(), 0o600)
-            json.dump(raw, out, ensure_ascii=False, indent=2)
-            out.write("\n")
-            out.flush()
-            os.fsync(out.fileno())
-        os.replace(temporary, path)
-    finally:
-        if temporary and os.path.exists(temporary):
-            os.unlink(temporary)
-    return describe(raw)
+    config.write_raw(raw)
+    result = describe(raw)
+    if in_config is not None:
+        result["stored_in_config"] = True
+        result["keychain_error"] = in_config
+    return result
